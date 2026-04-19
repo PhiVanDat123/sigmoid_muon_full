@@ -435,6 +435,8 @@ class Hyperparameters:
     val_loss_every : int = 100 # every how many steps to evaluate val loss? 0 for only at the end
     val_tokens : int = 10485760 # how many tokens of validation data? it's important to keep this fixed for consistent comparisons
     save_every : int = 0 # every how many steps to save the checkpoint? 0 for only at the end
+    # debug: singular values of a 2D parameter's accumulated gradient (0 = disabled); prints all singular values
+    grad_svd_every : int = 100 # print every N completed training steps; set 1 for every step
 args = Hyperparameters()
 
 # set up single-GPU. no torchrun/env vars, no process groups
@@ -584,6 +586,15 @@ for step in range(args.num_iterations + 1):
         x, y = train_loader.next_batch()
         # backward pass (single GPU: no sync logic needed)
         loss.backward()
+    # optional: singular values of gradient for one chosen 2D weight (layer0 QKV projection)
+    if master_process and args.grad_svd_every > 0 and (step + 1) % args.grad_svd_every == 0:
+        svd_w = raw_model.transformer.h[0].attn.c_attn.weight
+        g = svd_w.grad
+        if g is not None:
+            svals = torch.linalg.svdvals(g.detach().float()).cpu().numpy()
+            print(f"step:{step+1} grad_svd layer0.attn.c_attn.weight shape={tuple(g.shape)} n_singular_values={svals.size} singular_values={svals}")
+            with open(logfile, "a") as f:
+                f.write(f"step:{step+1} grad_svd layer0.attn.c_attn.weight shape={tuple(g.shape)} n_singular_values={svals.size} singular_values={svals}\n")
     # step the optimizers and schedulers
     for opt, sched in zip(optimizers, schedulers):
         opt.step()
