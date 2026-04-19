@@ -1,4 +1,5 @@
 import os
+import random
 import sys
 with open(sys.argv[0]) as f:
     code = f.read() # read the code of this file ASAP, for logging
@@ -13,6 +14,14 @@ from torch import nn
 import torch.nn.functional as F
 from triton_kernels import XXT, ba_plus_cAA
 
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
 # -----------------------------------------------------------------------------
 # Muon optimizer
 
@@ -22,7 +31,7 @@ def zeropower_via_svd(G, steps=None):
 
 @torch.compile
 def zeropower_via_newtonschulz5(G, steps=5, eps=1e-7):
-    """
+    r"""
     Newton-Schulz iteration to compute the zeroth power / orthogonalization of G. We opt to use a
     quintic iteration whose coefficients are selected to maximize the slope at zero. For the purpose
     of minimizing steps, it turns out to be empirically effective to keep increasing the slope at
@@ -437,7 +446,9 @@ class Hyperparameters:
     save_every : int = 0 # every how many steps to save the checkpoint? 0 for only at the end
     # debug: singular values of a 2D parameter's accumulated gradient (0 = disabled); prints all singular values
     grad_svd_every : int = 100 # print every N completed training steps; set 1 for every step
+    seed : int = 1337 # same default as train_gpt_muon_1.py for reproducible runs
 args = Hyperparameters()
+set_seed(args.seed)
 
 # set up single-GPU. no torchrun/env vars, no process groups
 assert torch.cuda.is_available()
