@@ -520,7 +520,7 @@ for step in range(args.num_iterations + 1):
         loss.backward()
     # optional: singular values of gradient for one chosen 2D weight (layer0 QKV projection)
     if master_process and args.grad_svd_every > 0 and (step + 1) % args.grad_svd_every == 0:
-        svd_w = raw_model.transformer.h[0].attn.c_attn.weight
+        svd_w = raw_model.transformer.h[-1].attn.c_attn.weight
         g = svd_w.grad
         if g is not None:
             svals = torch.linalg.svdvals(g.detach().float()).cpu().numpy()
